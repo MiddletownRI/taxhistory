@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Property Tax History | Town of Middletown, RI</title>
+<meta name="description" content="Look up assessed values and gross property tax by year for parcels in the Town of Middletown, Rhode Island.">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <span class="brand-town">Town of Middletown, Rhode Island</span>
+      <span class="brand-title">Property Tax History</span>
+    </a>
+    <nav aria-label="Town links">
+      <a href="https://www.middletownri.com">Official Town Website</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap" tabindex="-1">
+
+  <section id="search-view" aria-labelledby="search-heading">
+    <h1 id="search-heading">Search property records</h1>
+    <p class="lede">Find assessed values and gross tax by year. Search by owner name, street address, account number, or plat and lot.</p>
+
+    <form id="search-form" class="search" role="search">
+      <label for="q">Owner, address, account # or plat/lot</label>
+      <div class="search-row">
+        <input id="q" name="q" type="search" autocomplete="off" spellcheck="false"
+               placeholder="e.g. 63 Morrison Ave, Smith, R-2017-00298, 114/200" aria-describedby="q-hint">
+        <button type="submit">Search</button>
+      </div>
+      <p id="q-hint" class="hint">Type part of a name or address. Use a slash for plat and lot, like <kbd>114/200</kbd>.</p>
+    </form>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <div id="results"></div>
+  </section>
+
+  <section id="parcel-view" hidden aria-labelledby="parcel-heading"></section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div>
+      <h2>Town of Middletown</h2>
+      <p>350 East Main Road<br>Middletown, RI 02842<br><a href="tel:+14018470193">401-847-0193</a></p>
+    </div>
+    <div>
+      <h2>Resources</h2>
+      <ul>
+        <li><a href="https://www.middletownri.com/899/Revaluation-2024">Revaluation 2024 information</a></li>
+        <li><a href="https://mdl.town/RevalQA">Revaluation Q&amp;A</a></li>
+        <li><a href="https://www.middletownri.com/FormCenter/Department-Contact-Forms-4/Revaluation-2024-105">Need help? Revaluation contact form</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>About this data</h2>
+      <p>Figures come from the Town's tax rolls and are provided for reference. Gross tax may not reflect exemptions, credits, or payments. For official records, contact the Tax Assessor's Office.</p>
+      <p id="built" class="hint"></p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

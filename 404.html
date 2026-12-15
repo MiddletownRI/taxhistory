@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found | Property Tax History | Town of Middletown, RI</title>
+<script>
+  // Old Wix links looked like /items/{owner}/{address}/{plat}/{lot} or /property-search.
+  // Send them to the matching page on this site; everything else goes to the home page.
+  (function () {
+    var path = location.pathname;
+    var base = "/";
+    if (/\.github\.io$/.test(location.hostname)) {          // project-site preview: /<repo>/...
+      var seg = path.split("/")[1];
+      if (seg) { base = "/" + seg + "/"; path = path.slice(base.length - 1); }
+    }
+    var m = /^\/items\/[^/]*\/[^/]*\/([^/]+)\/([^/]+)\/?$/.exec(path);
+    if (m) {
+      location.replace(base + "?plat=" + encodeURIComponent(decodeURIComponent(m[1])) +
+                       "&lot=" + encodeURIComponent(decodeURIComponent(m[2])));
+    } else if (/^\/(property-search|home)?\/?$/.test(path)) {
+      location.replace(base);
+    }
+  })();
+</script>
+<style>
+  body { font: 16px/1.5 system-ui, "Segoe UI", Arial, sans-serif; margin: 0; color: #1d2530; background: #f4f6f9; }
+  main { max-width: 640px; margin: 10vh auto; padding: 0 20px; }
+  a { color: #0a6e8a; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Page not found</h1>
+  <p>The page you were looking for isn't here. You can search all property records from the home page.</p>
+  <p><a href="/">Go to Property Tax History</a></p>
+</main>
+</body>
+</html>
