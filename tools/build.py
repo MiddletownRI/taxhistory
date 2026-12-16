@@ -21,6 +21,7 @@ import csv, glob, json, os, re, sys, datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WIX = os.path.join(ROOT, "source", "wix-properties-2012-2023.csv")
 ASSESSOR_GLOB = os.path.join(ROOT, "source", "assessor", "*.csv")
+TAXROLL_GLOB = os.path.join(ROOT, "source", "taxroll", "*.csv")   # Tax roll exports ("AllTaxRollItems")
 OUT = os.path.join(ROOT, "data", "parcels.json")
 
 ALIASES = {
@@ -55,7 +56,20 @@ def clean_text(v):
 
 
 def key_pl(plat, lot):
-    return (str(plat).strip().upper(), str(lot).strip().upper())
+    lot = str(lot).strip().upper()
+    if re.fullmatch(r"\d+\.\d+", lot):          # 10.10 and 10.1 are the same lot
+        lot = lot.rstrip("0").rstrip(".")
+    return (re.sub(r"[\s-]", "", str(plat)).upper(), lot)
+
+
+def split_parcel_id(pid):
+    """Tax roll Parcel Id -> (plat, lot): '114-600' -> ('114','600'); '109-NE-138' -> ('109NE','138')."""
+    parts = [x.strip() for x in pid.replace("\t", "").strip().split("-") if x.strip()]
+    if len(parts) >= 3:
+        return parts[0] + parts[1], "-".join(parts[2:])
+    if len(parts) == 2:
+        return parts[0], parts[1]
+    return pid.strip(), ""
 
 
 def main():
@@ -83,7 +97,7 @@ def main():
         for y, cols in year_cols.items():
             a, t = money(r[cols["assess"]]), money(r[cols["tax"]])
             if a is not None or t is not None:
-                p["years"][y] = [a, t]
+                p["years"][y] = [a, t, None]
 
     by_pl = {key_pl(p["plat"], p["lot"]): p for p in parcels.values()}
 
@@ -126,7 +140,7 @@ def main():
                                         f"/ plat {g('plat')!r} lot {g('lot')!r}, and the row lacks the "
                                         f"name/address/plat/lot needed to add it")
                         continue
-                p["years"][year] = [a, t]
+                p["years"][year] = [a, t, (p["years"].get(year) or [None, None, None])[2]]
                 updated += 1
                 if year >= p["src_year"]:
                     if clean_text(g("name")):
@@ -137,36 +151,99 @@ def main():
                         p["plat"], p["lot"] = g("plat"), g("lot")
                     p["src_year"] = year
 
+
+    # ---- 2b. Tax roll exports (one file per tax year) ---------------------------
+    # Columns used: Roll Name, Parcel Id, Street Number, Street Name, State Code, State Code Description,
+    # Total Value, Bill Amount, Account Primary Full Name. Only Real Property ("RP") rows are used;
+    # tangible ("Tng") rows are skipped. A parcel billed in parts (mixed use) is added together.
+    for path in sorted(glob.glob(TAXROLL_GLOB)):
+        fname = os.path.basename(path)
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            lines = f.read().splitlines()
+        start = next((i for i, l in enumerate(lines[:5]) if "Parcel Id" in l), None)
+        if start is None:
+            problems.append(f"{fname}: no 'Parcel Id' header found in the first lines")
+            continue
+        groups, skipped = {}, 0
+        for i, r in enumerate(csv.DictReader(lines[start:]), start=start + 2):
+            roll = (r.get("Roll Name") or "").strip()
+            if " RP " not in f" {roll} ":
+                skipped += 1
+                continue
+            m = re.match(r"(20\d\d)", roll)
+            pid = (r.get("Parcel Id") or "").replace("\t", "").strip()
+            if not m or not pid:
+                problems.append(f"{fname} line {i}: missing tax year or Parcel Id")
+                continue
+            try:
+                val, bill = money(r.get("Total Value")), money(r.get("Bill Amount"))
+            except ValueError as e:
+                problems.append(f"{fname} line {i}: {e}")
+                continue
+            g = groups.setdefault((int(m.group(1)), pid), {"val": 0.0, "bill": 0.0, "uses": [], "row": r})
+            g["val"] += val or 0
+            g["bill"] += bill or 0
+            code = (r.get("State Code") or "").replace("\t", "").strip()
+            desc = clean_text(r.get("State Code Description"))
+            use = f"{code} {desc}".strip()
+            if use and use not in g["uses"]:
+                g["uses"].append(use)
+        for (year, pid), g in sorted(groups.items()):
+            r = g["row"]
+            plat, lot = split_parcel_id(pid)
+            num = (r.get("Street Number") or "").strip()
+            num = "" if num in ("-", "0") else num                 # "-" means no street number
+            street = clean_text(f"{num} {(r.get('Street Name') or '').strip()}")
+            name = clean_text(r.get("Account Primary Full Name"))
+            p = by_pl.get(key_pl(plat, lot))
+            if p is None:
+                key = "PID:" + pid
+                p = parcels.setdefault(key, {"acct": "", "name": "", "street": "", "plat": plat, "lot": lot,
+                                             "src_year": 0, "years": {}})
+                by_pl[key_pl(plat, lot)] = p
+                added += 1
+            p["years"][year] = [g["val"], g["bill"], " / ".join(sorted(g["uses"]))]
+            updated += 1
+            if year >= p["src_year"]:
+                if name:
+                    p["name"] = name
+                if street:
+                    p["street"] = street
+                p["src_year"] = year
+        print(f"{fname}: {len(groups)} parcels, {skipped} non-real-property rows skipped")
+
     for p in parcels.values():
         if not p["street"]:
-            problems.append(f"Wix data: {p['acct']} (Plat {p['plat']} Lot {p['lot']}) has no usable address")
+            problems.append(f"Data: {p['acct'] or 'no account #'} (Plat {p['plat']} Lot {p['lot']}) has no usable address")
 
     # ---- 3. Output -------------------------------------------------------------
     years = sorted({y for p in parcels.values() for y in p["years"]})
     out_rows = []
-    for p in sorted(parcels.values(), key=lambda p: p["acct"]):
-        assess = [p["years"].get(y, [None, None])[0] for y in years]
-        tax = [p["years"].get(y, [None, None])[1] for y in years]
+    empty = [None, None, None]
+    for p in sorted(parcels.values(), key=lambda p: (p["acct"] == "", p["acct"], p["plat"], p["lot"])):
+        assess = [p["years"].get(y, empty)[0] for y in years]
+        tax = [p["years"].get(y, empty)[1] for y in years]
+        use = [p["years"].get(y, empty)[2] for y in years]
         assess = [None if v is None else int(round(v)) for v in assess]
         tax = [None if v is None else round(v, 2) for v in tax]
-        out_rows.append([p["acct"], p["name"], p["street"], p["plat"], p["lot"], assess, tax])
+        out_rows.append([p["acct"], p["name"], p["street"], p["plat"], p["lot"], assess, tax, use])
 
-    print(f"Parcels: {len(out_rows)}  (added from Assessor files: {added})")
+    print(f"Parcels: {len(out_rows)}  (new parcels added: {added})")
     print(f"Years:   {years[0]}-{years[-1]}  ({len(years)} years)")
-    print(f"Assessor rows applied: {updated}")
+    print(f"Rows applied from Assessor/tax roll files: {updated}")
     if problems:
         print(f"\n{len(problems)} problem(s):")
         for m in problems:
             print("  - " + m)
 
     if check_only:
-        sys.exit(1 if any(not m.startswith("Wix data:") for m in problems) else 0)
+        sys.exit(1 if any(not m.startswith("Data:") for m in problems) else 0)
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     doc = {
         "built": datetime.date.today().isoformat(),
         "years": years,
-        "fields": ["account", "owner", "address", "plat", "lot", "assessment_by_year", "gross_tax_by_year"],
+        "fields": ["account", "owner", "address", "plat", "lot", "assessment_by_year", "gross_tax_by_year", "use_by_year"],
         "parcels": out_rows,
     }
     with open(OUT, "w", encoding="utf-8") as f:
