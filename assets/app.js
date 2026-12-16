@@ -55,13 +55,15 @@
 
   function buildIndex() {
     DATA.parcels.forEach(function (row) {
-      var p = { acct: row[0], name: row[1], street: row[2], plat: row[3], lot: row[4], assess: row[5], tax: row[6] };
+      var p = { acct: row[0], name: row[1], street: row[2], plat: row[3], lot: row[4], assess: row[5], tax: row[6],
+                use: row[7] || [] };
+      p.id = p.acct || (p.plat + "-" + p.lot);   // parcels added after 2023 have no account # in the tax roll
       var s = parseStreet(p.street);
       var hay = " " + canon(p.name) + " " + canon(p.street) + " " + p.acct + " " + p.acct.replace(/-/g, "") +
                 " " + p.plat + "/" + p.lot + " ";
       var item = { p: p, hay: hay, street: s.street || "~", num: s.num, unit: s.unit };
       INDEX.push(item);
-      BY_ACCT[p.acct.toUpperCase()] = p;
+      BY_ACCT[p.id.toUpperCase()] = p;
       BY_PL[(p.plat + "/" + p.lot).toUpperCase()] = p;
     });
     INDEX.sort(function (a, b) {
@@ -92,9 +94,17 @@
 
   function latest(p) {
     for (var i = DATA.years.length - 1; i >= 0; i--) {
-      if (p.assess[i] != null) return { year: DATA.years[i], assess: p.assess[i], tax: p.tax[i] };
+      if (p.assess[i] != null) return { year: DATA.years[i], assess: p.assess[i], tax: p.tax[i], use: p.use[i] };
     }
     return null;
+  }
+
+  // "27 RES 1-family / 04 Combination" -> readable text; code kept up front as the Assessor uses it
+  function useText(u) {
+    return String(u || "").split(" / ").map(function (part) {
+      var m = /^(\S+)\s+(.*)$/.exec(part);
+      return m ? m[1] + " \u2013 " + m[2] : part;
+    }).join("; ");
   }
 
   function addrOf(p) { return p.street ? titleCase(p.street) : "Address unavailable"; }
@@ -112,7 +122,7 @@
     var pr = params();
     if (pr.get("plat") && pr.get("lot") && !pr.get("acct")) {
       var hit = BY_PL[(pr.get("plat") + "/" + pr.get("lot")).toUpperCase()];
-      if (hit) { history.replaceState(null, "", location.pathname + "?acct=" + encodeURIComponent(hit.acct)); return route(moveFocus); }
+      if (hit) { history.replaceState(null, "", location.pathname + "?acct=" + encodeURIComponent(hit.id)); return route(moveFocus); }
     }
     var acct = pr.get("acct");
     if (acct) return showParcel(acct.toUpperCase(), moveFocus);
@@ -146,12 +156,12 @@
       " found" + (pages > 1 ? " — showing " + (start + 1) + "–" + (start + slice.length) : "") + ".";
     var ly = DATA.years[DATA.years.length - 1];
     var rows = slice.map(function (i) {
-      var p = i.p, l = latest(p), href = "?acct=" + encodeURIComponent(p.acct);
+      var p = i.p, l = latest(p), href = "?acct=" + encodeURIComponent(p.id);
       return "<tr>" +
-        '<td data-label="Address"><a href="' + href + '" data-acct="' + esc(p.acct) + '">' + esc(addrOf(p)) + "</a></td>" +
+        '<td data-label="Address"><a href="' + href + '" data-acct="' + esc(p.id) + '">' + esc(addrOf(p)) + "</a></td>" +
         '<td data-label="Owner">' + esc(titleCase(p.name)) + "</td>" +
         '<td data-label="Plat / Lot">' + esc(p.plat) + " / " + esc(p.lot) + "</td>" +
-        '<td data-label="Account #">' + esc(p.acct) + "</td>" +
+        '<td data-label="Account #">' + (p.acct ? esc(p.acct) : '<span class="muted">\u2014</span>') + "</td>" +
         '<td data-label="Assessment" class="num">' + (l ? fmtMoney0.format(l.assess) + (l.year !== ly ? ' <span class="muted">(' + l.year + ")</span>" : "") : "—") + "</td>" +
         "</tr>";
     }).join("");
@@ -196,6 +206,7 @@
           (d > 0 ? "+" : "−") + fmtMoney2.format(Math.abs(d)) + " (" + (d > 0 ? "+" : "−") + Math.abs(pct).toFixed(1) + "%)</span>";
       }
       rows.push("<tr><th scope=\"row\">" + DATA.years[i] + "</th>" +
+        "<td>" + (p.use[i] ? esc(useText(p.use[i])) : '<span class="muted">\u2014</span>') + "</td>" +
         '<td class="num">' + (a != null ? fmtMoney0.format(a) : '<span class="muted">—</span>') + "</td>" +
         '<td class="num">' + (t != null ? fmtMoney2.format(t) : '<span class="muted">—</span>') + "</td>" +
         '<td class="num">' + chg + "</td></tr>");
@@ -204,16 +215,17 @@
       '<h1 id="parcel-heading" tabindex="-1">' + esc(addrOf(p)) + "</h1>" +
       '<dl class="facts">' +
       "<div><dt>Owner</dt><dd>" + esc(titleCase(p.name)) + "</dd></div>" +
-      "<div><dt>Account #</dt><dd>" + esc(p.acct) + "</dd></div>" +
+      (p.acct ? "<div><dt>Account #</dt><dd>" + esc(p.acct) + "</dd></div>" : "") +
       "<div><dt>Plat / Lot</dt><dd>" + esc(p.plat) + " / " + esc(p.lot) + "</dd></div>" +
       (l ? "<div><dt>" + l.year + " Assessment</dt><dd>" + fmtMoney0.format(l.assess) + "</dd></div>" +
-           "<div><dt>" + l.year + " Gross Tax</dt><dd>" + (l.tax != null ? fmtMoney2.format(l.tax) : "—") + "</dd></div>" : "") +
+           "<div><dt>" + l.year + " Gross Tax</dt><dd>" + (l.tax != null ? fmtMoney2.format(l.tax) : "—") + "</dd></div>" +
+           (l.use ? "<div><dt>" + l.year + " Use Code</dt><dd>" + esc(useText(l.use)) + "</dd></div>" : "") : "") +
       "</dl>" +
       (!p.street ? '<p class="note">The street address for this parcel is missing from the records. Contact the Tax Assessor’s Office if you need it.</p>' : "") +
       '<p class="muted">Owner shown is from the most recent tax roll on file. Earlier years may reflect a previous owner.</p>' +
       '<div class="table-wrap"><table>' +
       "<caption>Assessment and gross tax by year</caption>" +
-      '<thead><tr><th scope="col">Year</th><th scope="col" class="num">Assessment</th>' +
+      '<thead><tr><th scope="col">Year</th><th scope="col">Use Code</th><th scope="col" class="num">Assessment</th>' +
       '<th scope="col" class="num">Gross Tax</th><th scope="col" class="num">Change in Tax</th></tr></thead>' +
       "<tbody>" + rows.join("") + "</tbody></table></div>";
     if (moveFocus) $("parcel-heading").focus();
