@@ -7,7 +7,8 @@ Replaces the Wix site at middletownhometax.com. Static site on GitHub Pages: no 
 
 ```
 source/wix-properties-2012-2023.csv   Original Wix export, 6,445 parcels, 2012–2023 (do not edit)
-source/assessor/*.csv                 New years from the Tax Assessor (drop files here)
+source/taxroll/*.csv                  Tax roll exports, one per tax year (2024 on)
+source/assessor/*.csv                 Other Assessor files (optional)
         │
         ▼  tools/build.py  (runs automatically on every push to main)
 data/parcels.json                     What the site loads
@@ -17,7 +18,15 @@ index.html + assets/                  Search page and parcel pages (all in the b
 404.html                              Sends old Wix /items/... links to the right parcel
 ```
 
-## Adding years from the Assessor
+## Adding a tax year from the tax roll (preferred)
+
+Export **All Tax Roll Items** for the year (Real Property; tangible rows are skipped automatically) and upload the
+CSV, unchanged, to `source/taxroll/` — e.g. `source/taxroll/AllTaxRollItems_TAX_YEAR_2025.csv`. The build reads
+Parcel Id, State Code + description (shown on the site as the Use Code), Total Value, Bill Amount, owner and
+location; parcels billed in parts (mixed use) are added together; new parcels are added by Parcel Id.
+Years are labeled by tax roll year (roll 2024 = assessment date 12/31/2023 = FY2025).
+
+## Adding years from the Assessor (other formats)
 
 1. Get a CSV from the Assessor with **one row per parcel per year**:
 
@@ -46,16 +55,12 @@ index.html + assets/                  Search page and parcel pages (all in the b
 Rows are matched by account number first, then plat + lot. A year that is already on file is
 replaced by the Assessor's figure.
 
-## Known data issues in the Wix export
+## Notes on the data
 
-Three parcels have `#NAME?` instead of an address (a spreadsheet error from when the data was loaded into Wix).
-The site shows "Address unavailable" for them. Including those rows, with `StreetLocation`, in the Assessor file fixes them.
-
-| Account | Plat | Lot |
-|---|---|---|
-| R-1997-00096 | 106 | 80 |
-| R-1995-00319 | 114 | 139 |
-| R-2003-00544 | 114 | 514 |
+- The Wix export had `#NAME?` instead of an address for three parcels (R-1997-00096, R-1995-00319, R-2003-00544);
+  the 2024 tax roll supplies their addresses. Those lots have no street number (the roll shows `-`).
+- Parcels created after 2023 (e.g. the 115-33 and 120-46 condo units) come from the tax roll without an
+  account number; the site identifies them by plat/lot.
 
 ## Hosting setup (one time)
 
