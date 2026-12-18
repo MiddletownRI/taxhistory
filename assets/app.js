@@ -5,7 +5,7 @@
 
   var PAGE_SIZE = 25;
   // First year of each revaluation cycle (tax roll year). Marked with * on parcel pages.
-  var REVAL_YEARS = [2018, 2021, 2024];
+  var REVAL_YEARS = [2015, 2018, 2021, 2024];
   var DATA = null;      // { years: [...], parcels: [...] }
   var INDEX = [];       // [{p, hay, street, num, unit}]
   var BY_ACCT = {};
