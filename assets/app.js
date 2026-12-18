@@ -4,6 +4,8 @@
   "use strict";
 
   var PAGE_SIZE = 25;
+  // First year of each revaluation cycle (tax roll year). Marked with * on parcel pages.
+  var REVAL_YEARS = [2018, 2021, 2024];
   var DATA = null;      // { years: [...], parcels: [...] }
   var INDEX = [];       // [{p, hay, street, num, unit}]
   var BY_ACCT = {};
@@ -205,7 +207,9 @@
         else chg = '<span class="' + (d > 0 ? "change-up" : "change-down") + '">' +
           (d > 0 ? "+" : "−") + fmtMoney2.format(Math.abs(d)) + " (" + (d > 0 ? "+" : "−") + Math.abs(pct).toFixed(1) + "%)</span>";
       }
-      rows.push("<tr><th scope=\"row\">" + DATA.years[i] + "</th>" +
+      var yr = DATA.years[i], reval = REVAL_YEARS.indexOf(yr) !== -1;
+      rows.push("<tr><th scope=\"row\">" + yr +
+        (reval ? '<span aria-hidden="true">*</span><span class="visually-hidden"> (first year of revaluation cycle)</span>' : "") + "</th>" +
         "<td>" + (p.use[i] ? esc(useText(p.use[i])) : '<span class="muted">\u2014</span>') + "</td>" +
         '<td class="num">' + (a != null ? fmtMoney0.format(a) : '<span class="muted">—</span>') + "</td>" +
         '<td class="num">' + (t != null ? fmtMoney2.format(t) : '<span class="muted">—</span>') + "</td>" +
@@ -227,7 +231,8 @@
       "<caption>Assessment and gross tax by year</caption>" +
       '<thead><tr><th scope="col">Year</th><th scope="col">Use Code</th><th scope="col" class="num">Assessment</th>' +
       '<th scope="col" class="num">Gross Tax</th><th scope="col" class="num">Change in Tax</th></tr></thead>' +
-      "<tbody>" + rows.join("") + "</tbody></table></div>";
+      "<tbody>" + rows.join("") + "</tbody></table></div>" +
+      '<p class="hint footnote">* Denotes first year of revaluation cycle</p>';
     if (moveFocus) $("parcel-heading").focus();
   }
 
